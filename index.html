@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>体重実績入力アプリ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=20260718-1">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">LOCAL WEIGHT TRACKER</p>
+      <h1>体重実績入力アプリ</h1>
+      <p class="subtitle">日々の体重を記録し、前日差と推移を確認できます。</p>
+    </div>
+    <div class="header-actions">
+      <label class="compact-field">
+        <span>表示テーマ</span>
+        <select id="themeSelect">
+          <option value="light">ライト</option>
+          <option value="dark">ダーク</option>
+          <option value="pastel">パステルカラー</option>
+          <option value="retro">レトロセピア</option>
+          <option value="grayscale">グレースケール</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <section class="panel settings-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="section-label">SETTINGS</p>
+          <h2>パーソナル設定</h2>
+        </div>
+        <span id="storageStatus" class="status-chip">ローカル保存</span>
+      </div>
+
+      <div class="settings-grid">
+        <label class="field personal-id-field">
+          <span>パーソナルID</span>
+          <select id="personalSelect"></select>
+          <small>ニックネームまたは体重入力時に自動採番されます。</small>
+        </label>
+
+        <label class="field">
+          <span>ニックネーム（任意）</span>
+          <input id="nicknameInput" type="text" maxlength="40" placeholder="例：John、Alice">
+        </label>
+
+        <label class="field unit-field">
+          <span>体重単位</span>
+          <select id="weightUnitSelect">
+            <option value="kg">kg（小数第1位）</option>
+            <option value="g">g（整数）</option>
+          </select>
+        </label>
+
+        <div class="settings-actions">
+          <button id="saveNicknameButton" class="button primary" type="button">設定を保存</button>
+        </div>
+      </div>
+
+      <div class="new-personal-row">
+        <button id="newPersonalButton" class="button secondary" type="button">新規パーソナル設定追加</button>
+        <button id="restorePresetButton" class="button secondary" type="button" disabled title="削除された動作確認用プリセットを再作成します。">プリセット復活</button>
+      </div>
+    </section>
+
+    <section class="content-grid">
+      <section class="panel calendar-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">CALENDAR</p>
+            <h2>日付を選択</h2>
+          </div>
+          <div class="month-controls">
+            <button id="prevMonthButton" class="icon-button" type="button" aria-label="前月">‹</button>
+            <strong id="monthLabel"></strong>
+            <button id="nextMonthButton" class="icon-button" type="button" aria-label="翌月">›</button>
+          </div>
+        </div>
+
+        <div class="weekday-row" aria-hidden="true">
+          <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
+      </section>
+
+      <section class="panel input-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">DAILY ENTRY</p>
+            <h2>体重実績入力</h2>
+          </div>
+          <span id="selectedDateLabel" class="date-badge"></span>
+        </div>
+
+        <div class="entry-summary">
+          <div>
+            <span>登録済み体重</span>
+            <strong id="currentWeightDisplay">—</strong>
+          </div>
+          <div>
+            <span>前日との差分</span>
+            <strong id="previousDiffDisplay">—</strong>
+          </div>
+        </div>
+
+        <form id="weightForm" class="weight-form">
+          <label class="field">
+            <span id="weightInputLabel">体重（kg）</span>
+            <input id="weightInput" type="number" min="0.1" max="500" step="0.1" inputmode="decimal" placeholder="例：65.4" required>
+          </label>
+          <label class="field">
+            <span>メモ（任意）</span>
+            <textarea id="memoInput" rows="3" maxlength="200" placeholder="体調、運動、食事など"></textarea>
+          </label>
+          <div class="form-actions">
+            <button class="button primary" type="submit">登録・更新</button>
+            <button id="deleteEntryButton" class="button danger ghost" type="button">この日の記録を削除</button>
+          </div>
+        </form>
+        <p id="entryMessage" class="message" role="status"></p>
+      </section>
+    </section>
+
+    <section class="panel chart-panel">
+      <div class="panel-heading chart-heading">
+        <div>
+          <p class="section-label">TREND</p>
+          <h2>体重推移グラフ</h2>
+        </div>
+        <label class="compact-field">
+          <span>表示期間</span>
+          <select id="chartRangeSelect">
+            <option value="30">直近30日</option>
+            <option value="90">直近90日</option>
+            <option value="180">直近180日</option>
+            <option value="all">全期間</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="chart-legend">
+        <span><i class="legend-line"></i>体重</span>
+        <span><i class="legend-dot increase"></i>前日より増加</span>
+        <span><i class="legend-dot decrease"></i>前日より減少</span>
+        <span><i class="legend-dot same"></i>変化なし・比較なし</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="weightChart" aria-label="体重推移グラフ"></canvas>
+        <div id="chartEmpty" class="empty-state">体重を登録すると、ここにグラフが表示されます。</div>
+        <div id="chartTooltip" class="chart-tooltip" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel records-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="section-label">RECORDS</p>
+          <h2>登録実績一覧</h2>
+        </div>
+        <span id="recordCountBadge" class="status-chip">0件</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>日付</th><th>体重</th><th>前日差</th><th>メモ</th><th>操作</th></tr>
+          </thead>
+          <tbody id="recordsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel data-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="section-label">DATA MANAGEMENT</p>
+          <h2>CSV出力・削除</h2>
+        </div>
+      </div>
+
+      <div class="data-actions-grid">
+        <div class="action-card">
+          <h3>現在のパーソナルID</h3>
+          <p>選択中IDのニックネーム、単位、全記録をCSV出力、または削除します。</p>
+          <div class="action-row">
+            <button id="exportCurrentButton" class="button secondary" type="button">CSV出力</button>
+            <button id="deleteCurrentButton" class="button danger" type="button">IDごと削除</button>
+          </div>
+        </div>
+        <div class="action-card">
+          <h3>すべてのパーソナルID</h3>
+          <p>保存されている全ID・ニックネーム・日別実績を一括処理します。</p>
+          <div class="action-row">
+            <button id="exportAllButton" class="button secondary" type="button">全件CSV出力</button>
+            <button id="deleteAllButton" class="button danger" type="button">全データ削除</button>
+          </div>
+        </div>
+      </div>
+      <p class="privacy-note">データはこのブラウザのローカルストレージにのみ保存されます。動作確認用プリセットは架空データです。</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>体重実績入力アプリ · HTML / CSS / JavaScript</p>
+  </footer>
+
+  <script src="app.js?v=20260718-1"></script>
+</body>
+</html>
