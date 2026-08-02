@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = 'weightRecordAppDataV1';
   const THEME_KEY = 'weightRecordAppThemeV1';
+  const LAST_PERSONAL_KEY = 'weightRecordAppLastPersonalV1';
   const DATA_VERSION = 1;
   const PRESET_VERSION = 1;
   const VALID_UNITS = ['kg', 'g'];
@@ -15,7 +16,8 @@
     draftUnit: 'kg',
     selectedDate: toDateKey(new Date()),
     visibleMonth: startOfMonth(new Date()),
-    chartPoints: []
+    chartPoints: [],
+    importedCsv: null
   };
 
   const el = {
@@ -46,10 +48,25 @@
     chartTooltip: document.getElementById('chartTooltip'),
     recordsTableBody: document.getElementById('recordsTableBody'),
     recordCountBadge: document.getElementById('recordCountBadge'),
+    analyticsRangeSelect: document.getElementById('analyticsRangeSelect'),
+    analyticsGrid: document.getElementById('analyticsGrid'),
+    analyticsNote: document.getElementById('analyticsNote'),
+    goalDateInput: document.getElementById('goalDateInput'),
+    goalWeightLabel: document.getElementById('goalWeightLabel'),
+    goalWeightInput: document.getElementById('goalWeightInput'),
+    saveGoalButton: document.getElementById('saveGoalButton'),
+    deleteGoalButton: document.getElementById('deleteGoalButton'),
+    goalStatusBadge: document.getElementById('goalStatusBadge'),
+    goalSummary: document.getElementById('goalSummary'),
+    goalMessage: document.getElementById('goalMessage'),
     exportCurrentButton: document.getElementById('exportCurrentButton'),
     exportAllButton: document.getElementById('exportAllButton'),
     deleteCurrentButton: document.getElementById('deleteCurrentButton'),
-    deleteAllButton: document.getElementById('deleteAllButton')
+    deleteAllButton: document.getElementById('deleteAllButton'),
+    csvFileInput: document.getElementById('csvFileInput'),
+    csvImportScopeSelect: document.getElementById('csvImportScopeSelect'),
+    importCsvButton: document.getElementById('importCsvButton'),
+    csvImportMessage: document.getElementById('csvImportMessage')
   };
 
   const missingElements = Object.entries(el)
@@ -78,9 +95,11 @@
     updateStorageStatus();
 
     const ids = getPersonalIds();
+    const lastPersonalId = readStorage(LAST_PERSONAL_KEY);
     if (ids.length > 0) {
-      state.currentPersonalId = ids[0];
+      state.currentPersonalId = lastPersonalId && state.data.personals[lastPersonalId] ? lastPersonalId : ids[0];
       state.draftMode = false;
+      rememberCurrentPersonal();
     }
     renderAll();
   }
@@ -99,6 +118,11 @@
     el.weightForm.addEventListener('submit', saveWeightEntry);
     el.deleteEntryButton.addEventListener('click', deleteSelectedEntry);
     el.chartRangeSelect.addEventListener('change', drawChart);
+    el.analyticsRangeSelect.addEventListener('change', renderAnalytics);
+    el.saveGoalButton.addEventListener('click', saveGoal);
+    el.deleteGoalButton.addEventListener('click', deleteGoal);
+    el.csvFileInput.addEventListener('change', prepareCsvImport);
+    el.importCsvButton.addEventListener('click', importCsvData);
     el.exportCurrentButton.addEventListener('click', exportCurrentCsv);
     el.exportAllButton.addEventListener('click', exportAllCsv);
     el.deleteCurrentButton.addEventListener('click', deleteCurrentPersonal);
@@ -153,7 +177,8 @@
           presetKey: personal.presetKey ? String(personal.presetKey) : undefined,
           createdAt: String(personal.createdAt || ''),
           updatedAt: String(personal.updatedAt || ''),
-          records
+          records,
+          goal: normalizeGoal(personal.goal)
         };
       });
 
@@ -284,7 +309,8 @@
       presetKey,
       createdAt: now,
       updatedAt: now,
-      records
+      records,
+      goal: null
     };
     return id;
   }
@@ -340,10 +366,12 @@
       unit: normalizeUnit(unit),
       createdAt: now,
       updatedAt: now,
-      records: {}
+      records: {},
+      goal: null
     };
     state.currentPersonalId = id;
     state.draftMode = false;
+    rememberCurrentPersonal();
     persist();
     return id;
   }
@@ -369,9 +397,12 @@
   }
 
   function renderWeightViews() {
+    document.querySelector('.chart-panel')?.classList.toggle('unit-g', getActiveUnit() === 'g');
     renderCalendar();
     renderEntryForm();
     renderRecords();
+    renderAnalytics();
+    renderGoal();
     requestAnimationFrame(drawChart);
   }
 
@@ -416,6 +447,7 @@
     }
     state.currentPersonalId = el.personalSelect.value;
     state.draftMode = false;
+    rememberCurrentPersonal();
     el.entryMessage.textContent = '';
     renderAll();
   }
@@ -428,6 +460,7 @@
   function beginNewPersonal() {
     state.currentPersonalId = null;
     state.draftMode = true;
+    writeStorage(LAST_PERSONAL_KEY, '');
     state.draftUnit = 'kg';
     el.entryMessage.textContent = 'ニックネームまたは体重を保存すると、パーソナルIDが採番されます。';
     renderAll();
@@ -506,7 +539,7 @@
 
     const diffGrams = record ? calculatePreviousDifferenceGrams(personal.records, state.selectedDate) : null;
     el.previousDiffDisplay.textContent = diffGrams === null ? '—' : formatDifference(diffGrams, unit);
-    el.previousDiffDisplay.className = diffGrams === null || diffGrams === 0 ? 'diff-same' : diffGrams > 0 ? 'diff-up' : 'diff-down';
+    el.previousDiffDisplay.className = getDifferenceClass(diffGrams, unit);
     el.deleteEntryButton.disabled = !record;
   }
 
@@ -623,7 +656,7 @@
       tr.innerHTML = `
         <td>${escapeHtml(formatDateJapanese(record.date))}</td>
         <td><strong>${formatWeightWithUnit(record.weightGrams, unit)}</strong></td>
-        <td class="${diffGrams === null || diffGrams === 0 ? 'diff-same' : diffGrams > 0 ? 'diff-up' : 'diff-down'}">${diffGrams === null ? '—' : formatDifference(diffGrams, unit)}</td>
+        <td class="${getDifferenceClass(diffGrams, unit)}">${diffGrams === null ? '—' : formatDifference(diffGrams, unit)}</td>
         <td>${escapeHtml(record.memo || '—')}</td>
         <td><button type="button" class="table-button">編集</button></td>
       `;
@@ -750,7 +783,7 @@
       const x = pointX(index);
       const y = pointY(weightToUnitValue(record.weightGrams, unit));
       const diffGrams = calculatePreviousDifferenceGrams(personal.records, record.date);
-      const color = diffGrams === null || diffGrams === 0 ? colors.same : diffGrams > 0 ? colors.increase : colors.decrease;
+      const color = diffGrams === null || diffGrams === 0 ? colors.same : getDifferenceColor(diffGrams, unit, colors);
       ctx.fillStyle = color;
       ctx.strokeStyle = colors.surface;
       ctx.lineWidth = pointRadius >= 5 ? 3 : 1.5;
@@ -846,6 +879,10 @@
       'nickname',
       'preferred_unit',
       'preset_type',
+      'goal_date',
+      'goal_weight_value',
+      'goal_weight_unit',
+      'goal_weight_grams',
       'date',
       'weight_value',
       'weight_unit',
@@ -863,7 +900,7 @@
       const records = getSortedRecords(personal);
       if (records.length === 0) {
         rows.push([
-          personal.id, personal.nickname, unit, personal.presetKey || '', '', '', unit, '', '', unit, '', '', personal.createdAt, personal.updatedAt
+          personal.id, personal.nickname, unit, personal.presetKey || '', personal.goal?.date || '', personal.goal ? formatWeightValue(personal.goal.weightGrams, unit) : '', unit, personal.goal?.weightGrams || '', '', '', unit, '', '', unit, '', '', personal.createdAt, personal.updatedAt
         ]);
         return;
       }
@@ -875,6 +912,10 @@
           personal.nickname,
           unit,
           personal.presetKey || '',
+          personal.goal?.date || '',
+          personal.goal ? formatWeightValue(personal.goal.weightGrams, unit) : '',
+          unit,
+          personal.goal?.weightGrams || '',
           record.date,
           formatWeightValue(record.weightGrams, unit),
           unit,
@@ -913,6 +954,7 @@
     const ids = getPersonalIds();
     state.currentPersonalId = ids[0] || null;
     state.draftMode = ids.length === 0;
+    rememberCurrentPersonal();
     state.draftUnit = 'kg';
     el.entryMessage.textContent = `${label} を削除しました。`;
     renderAll();
@@ -929,10 +971,273 @@
     };
     state.currentPersonalId = null;
     state.draftMode = true;
+    writeStorage(LAST_PERSONAL_KEY, '');
     state.draftUnit = 'kg';
     persist();
     el.entryMessage.textContent = 'すべてのデータを削除しました。';
     renderAll();
+  }
+
+  function rememberCurrentPersonal() {
+    writeStorage(LAST_PERSONAL_KEY, state.currentPersonalId || '');
+  }
+
+  function getDifferenceClass(diffGrams, unit) {
+    if (diffGrams === null || diffGrams === 0) return 'diff-same';
+    if (unit === 'g') return diffGrams > 0 ? 'diff-down' : 'diff-up';
+    return diffGrams > 0 ? 'diff-up' : 'diff-down';
+  }
+
+  function getDifferenceColor(diffGrams, unit, colors) {
+    if (unit === 'g') return diffGrams > 0 ? colors.decrease : colors.increase;
+    return diffGrams > 0 ? colors.increase : colors.decrease;
+  }
+
+  function normalizeGoal(goal) {
+    if (!goal || !/^\d{4}-\d{2}-\d{2}$/.test(String(goal.date || ''))) return null;
+    const weightGrams = Math.round(Number(goal.weightGrams));
+    if (!Number.isFinite(weightGrams) || weightGrams <= 0) return null;
+    return { date: String(goal.date), weightGrams, updatedAt: String(goal.updatedAt || '') };
+  }
+
+  function filterRecordsByRange(records, rangeValue) {
+    if (rangeValue === 'all') return records;
+    const cutoff = addDays(new Date(), -Number(rangeValue) + 1);
+    cutoff.setHours(0, 0, 0, 0);
+    return records.filter(record => parseDateKey(record.date) >= cutoff);
+  }
+
+  function renderAnalytics() {
+    const personal = getCurrentPersonal();
+    const unit = getActiveUnit();
+    const records = filterRecordsByRange(getSortedRecords(personal), el.analyticsRangeSelect.value);
+    el.analyticsGrid.innerHTML = '';
+    if (records.length === 0) {
+      el.analyticsGrid.innerHTML = '<div class="metric-card wide"><span>集計結果</span><strong>対象期間の登録がありません</strong></div>';
+      el.analyticsNote.textContent = '平均増減は、期間内で日付が連続する登録同士の前日差を平均します。';
+      return;
+    }
+
+    const weights = records.map(record => record.weightGrams);
+    const diffs = [];
+    records.forEach(record => {
+      const diff = calculatePreviousDifferenceGrams(personal.records, record.date);
+      if (diff !== null) diffs.push(diff);
+    });
+    const averageDiff = diffs.length ? diffs.reduce((sum, value) => sum + value, 0) / diffs.length : null;
+    const netChange = records.length > 1 ? records[records.length - 1].weightGrams - records[0].weightGrams : null;
+    const averageWeight = weights.reduce((sum, value) => sum + value, 0) / weights.length;
+    const metrics = [
+      ['総登録件数', `${records.length}件`],
+      ['比較可能件数', `${diffs.length}件`],
+      ['増加件数', `${diffs.filter(value => value > 0).length}件`],
+      ['減少件数', `${diffs.filter(value => value < 0).length}件`],
+      ['変化なし', `${diffs.filter(value => value === 0).length}件`],
+      ['平均増減', averageDiff === null ? '—' : formatDifference(Math.round(averageDiff), unit)],
+      ['期間内の純増減', netChange === null ? '—' : formatDifference(netChange, unit)],
+      ['最大値', formatWeightWithUnit(Math.max(...weights), unit)],
+      ['最小値', formatWeightWithUnit(Math.min(...weights), unit)],
+      ['平均値', formatWeightWithUnit(Math.round(averageWeight), unit)]
+    ];
+    metrics.forEach(([label, value]) => {
+      const card = document.createElement('div');
+      card.className = 'metric-card';
+      card.innerHTML = `<span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>`;
+      el.analyticsGrid.appendChild(card);
+    });
+    el.analyticsNote.textContent = `${formatDateJapanese(records[0].date)}〜${formatDateJapanese(records[records.length - 1].date)}を集計。平均増減は、日付が連続する登録同士の前日差の平均です。`;
+  }
+
+  function configureGoalInput(unit) {
+    el.goalWeightLabel.textContent = `目標体重（${unit}）`;
+    if (unit === 'g') {
+      el.goalWeightInput.min = '100';
+      el.goalWeightInput.max = '500000';
+      el.goalWeightInput.step = '1';
+      el.goalWeightInput.placeholder = '例：9000';
+    } else {
+      el.goalWeightInput.min = '0.1';
+      el.goalWeightInput.max = '500';
+      el.goalWeightInput.step = '0.1';
+      el.goalWeightInput.placeholder = '例：65.0';
+    }
+  }
+
+  function renderGoal() {
+    const personal = getCurrentPersonal();
+    const unit = getActiveUnit();
+    configureGoalInput(unit);
+    const goal = personal?.goal || null;
+    el.goalDateInput.value = goal?.date || '';
+    el.goalWeightInput.value = goal ? formatWeightValue(goal.weightGrams, unit) : '';
+    el.deleteGoalButton.disabled = !goal;
+    el.saveGoalButton.disabled = !personal;
+    el.goalDateInput.disabled = !personal;
+    el.goalWeightInput.disabled = !personal;
+    el.goalStatusBadge.textContent = goal ? '設定済み' : '未設定';
+    el.goalSummary.innerHTML = '';
+    if (!personal) {
+      el.goalSummary.innerHTML = '<div class="goal-summary-card"><span>案内</span><strong>パーソナルIDを作成すると目標を設定できます。</strong></div>';
+      return;
+    }
+    if (!goal) {
+      el.goalSummary.innerHTML = '<div class="goal-summary-card"><span>案内</span><strong>目標日付と目標体重を入力してください。</strong></div>';
+      return;
+    }
+    const records = getSortedRecords(personal);
+    const latest = records.at(-1);
+    const today = new Date(); today.setHours(0,0,0,0);
+    const targetDate = parseDateKey(goal.date); targetDate.setHours(0,0,0,0);
+    const remainingDays = Math.ceil((targetDate - today) / 86400000);
+    const required = latest && remainingDays > 0 ? (goal.weightGrams - latest.weightGrams) / remainingDays : null;
+    const items = [
+      ['目標日', formatDateJapanese(goal.date)],
+      ['目標体重', formatWeightWithUnit(goal.weightGrams, unit)],
+      ['残日数', remainingDays >= 0 ? `${remainingDays}日` : `${Math.abs(remainingDays)}日超過`],
+      ['現在値', latest ? `${formatWeightWithUnit(latest.weightGrams, unit)}（${formatDateJapanese(latest.date)}）` : '記録なし'],
+      ['目標までの差', latest ? formatDifference(goal.weightGrams - latest.weightGrams, unit) : '—'],
+      ['必要な平均増減', required === null ? '—' : `${formatDifference(Math.round(required), unit)}／日`]
+    ];
+    items.forEach(([label, value]) => {
+      const card = document.createElement('div');
+      card.className = 'goal-summary-card';
+      card.innerHTML = `<span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>`;
+      el.goalSummary.appendChild(card);
+    });
+  }
+
+  function saveGoal() {
+    const personal = getCurrentPersonal();
+    if (!personal) return;
+    const date = el.goalDateInput.value;
+    const parsed = parseWeightInput(el.goalWeightInput.value, getActiveUnit());
+    if (!date) { el.goalMessage.textContent = '目標日付を入力してください。'; return; }
+    if (!parsed.ok) { el.goalMessage.textContent = parsed.message; return; }
+    personal.goal = { date, weightGrams: parsed.weightGrams, updatedAt: new Date().toISOString() };
+    personal.updatedAt = new Date().toISOString();
+    persist();
+    el.goalMessage.textContent = '目標を保存しました。';
+    renderGoal();
+  }
+
+  function deleteGoal() {
+    const personal = getCurrentPersonal();
+    if (!personal?.goal) return;
+    if (!window.confirm('設定中の目標を削除しますか？')) return;
+    personal.goal = null;
+    personal.updatedAt = new Date().toISOString();
+    persist();
+    el.goalMessage.textContent = '目標を削除しました。';
+    renderGoal();
+  }
+
+  async function prepareCsvImport() {
+    const file = el.csvFileInput.files?.[0];
+    state.importedCsv = null;
+    el.csvImportScopeSelect.innerHTML = '<option value="all">ファイル全体</option>';
+    el.csvImportScopeSelect.disabled = true;
+    el.importCsvButton.disabled = true;
+    el.csvImportMessage.textContent = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+      if (rows.length < 2) throw new Error('データ行がありません。');
+      const headers = rows[0].map(value => value.trim());
+      const required = ['personal_id', 'nickname', 'preferred_unit', 'date', 'weight_grams'];
+      const missing = required.filter(name => !headers.includes(name));
+      if (missing.length) throw new Error(`必要な列がありません: ${missing.join(', ')}`);
+      const objects = rows.slice(1).filter(row => row.some(value => value !== '')).map(row => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ''])));
+      const ids = [...new Set(objects.map(row => row.personal_id).filter(Boolean))];
+      if (!ids.length) throw new Error('パーソナルIDを確認できません。');
+      ids.forEach(id => {
+        const option = document.createElement('option');
+        option.value = id;
+        const sample = objects.find(row => row.personal_id === id);
+        option.textContent = `${id}｜${sample?.nickname || 'ニックネーム未設定'}`;
+        el.csvImportScopeSelect.appendChild(option);
+      });
+      state.importedCsv = { objects, ids };
+      el.csvImportScopeSelect.disabled = false;
+      el.importCsvButton.disabled = false;
+      el.csvImportMessage.textContent = `${ids.length}件のパーソナルIDを検出しました。`;
+    } catch (error) {
+      el.csvImportMessage.textContent = `CSVを読み込めませんでした。${error.message}`;
+    }
+  }
+
+  function importCsvData() {
+    if (!state.importedCsv) return;
+    const scope = el.csvImportScopeSelect.value;
+    const targetIds = scope === 'all' ? state.importedCsv.ids : [scope];
+    let importedPersonals = 0;
+    let importedRecords = 0;
+    const remaps = [];
+    targetIds.forEach(sourceId => {
+      const rows = state.importedCsv.objects.filter(row => row.personal_id === sourceId);
+      if (!rows.length) return;
+      let targetId = sourceId;
+      if (state.data.personals[targetId]) {
+        targetId = allocatePersonalId();
+        remaps.push(`${sourceId}→${targetId}`);
+      } else {
+        state.data.nextPersonalNumber = Math.max(state.data.nextPersonalNumber, numericId(targetId) + 1);
+      }
+      const first = rows[0];
+      const unit = normalizeUnit(first.preferred_unit || first.weight_unit);
+      const now = new Date().toISOString();
+      const personal = {
+        id: targetId,
+        nickname: String(first.nickname || ''),
+        unit,
+        createdAt: first.created_at || now,
+        updatedAt: now,
+        records: {},
+        goal: null
+      };
+      if (first.goal_date && Number(first.goal_weight_grams) > 0) {
+        personal.goal = { date: first.goal_date, weightGrams: Math.round(Number(first.goal_weight_grams)), updatedAt: now };
+      }
+      rows.forEach(row => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date || '')) return;
+        const weightGrams = Math.round(Number(row.weight_grams));
+        if (!Number.isFinite(weightGrams) || weightGrams <= 0) return;
+        personal.records[row.date] = {
+          date: row.date,
+          weightGrams,
+          memo: String(row.memo || ''),
+          createdAt: row.created_at || now,
+          updatedAt: row.updated_at || now
+        };
+        importedRecords += 1;
+      });
+      state.data.personals[targetId] = personal;
+      state.currentPersonalId = targetId;
+      state.draftMode = false;
+      importedPersonals += 1;
+    });
+    persist();
+    rememberCurrentPersonal();
+    el.csvImportMessage.textContent = `${importedPersonals}件のパーソナル設定、${importedRecords}件の実績を取り込みました。${remaps.length ? ` 重複IDは新規採番しました（${remaps.join('、')}）。` : ''}`;
+    renderAll();
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = '', quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (quoted) {
+        if (char === '"' && text[i + 1] === '"') { field += '"'; i += 1; }
+        else if (char === '"') quoted = false;
+        else field += char;
+      } else if (char === '"') quoted = true;
+      else if (char === ',') { row.push(field); field = ''; }
+      else if (char === '\n') { row.push(field.replace(/\r$/, '')); rows.push(row); row = []; field = ''; }
+      else field += char;
+    }
+    if (field !== '' || row.length) { row.push(field.replace(/\r$/, '')); rows.push(row); }
+    return rows;
   }
 
   function applyTheme(theme) {

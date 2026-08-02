@@ -267,3 +267,55 @@ footer { padding: 0 1rem 2rem; color: var(--muted); text-align: center; font-siz
   color: var(--danger);
   background: var(--danger-soft);
 }
+
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .8rem;
+}
+.metric-card, .goal-summary-card {
+  min-width: 0;
+  padding: .9rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.metric-card span, .goal-summary-card span {
+  display: block;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 700;
+}
+.metric-card strong, .goal-summary-card strong {
+  display: block;
+  margin-top: .2rem;
+  font-size: 1.08rem;
+  overflow-wrap: anywhere;
+}
+.metric-card.wide { grid-column: 1 / -1; }
+.goal-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, .7fr) minmax(180px, .7fr) auto;
+  gap: 1rem;
+  align-items: end;
+}
+.goal-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
+.goal-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .8rem;
+  margin-top: 1rem;
+}
+.import-card { grid-column: 1 / -1; display: grid; gap: .75rem; }
+.import-card .field { max-width: 640px; }
+@media (max-width: 980px) {
+  .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .goal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .metrics-grid, .goal-summary, .goal-grid { grid-template-columns: 1fr; }
+}
+
+.chart-panel.unit-g .legend-dot.increase { background: var(--decrease); }
+.chart-panel.unit-g .legend-dot.decrease { background: var(--increase); }
