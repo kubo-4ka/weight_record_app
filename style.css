@@ -319,3 +319,102 @@ footer { padding: 0 1rem 2rem; color: var(--muted); text-align: center; font-siz
 
 .chart-panel.unit-g .legend-dot.increase { background: var(--decrease); }
 .chart-panel.unit-g .legend-dot.decrease { background: var(--increase); }
+
+/* モバイルを含む全画面幅で、Grid/Flex項目が親幅を押し広げないようにする。 */
+html, body { max-width: 100%; overflow-x: hidden; }
+.app-header, .app-shell, .panel, .content-grid,
+.settings-grid, .data-actions-grid, .metrics-grid,
+.goal-grid, .goal-summary, .weight-form,
+.field, .compact-field, .action-card { min-width: 0; max-width: 100%; }
+.app-header > *, .app-shell > *, .content-grid > *,
+.settings-grid > *, .data-actions-grid > *, .goal-grid > *,
+.goal-summary > *, .metrics-grid > * { min-width: 0; }
+.panel { width: 100%; overflow: hidden; }
+input, select, textarea, button { max-width: 100%; }
+.table-wrap, .chart-wrap { width: 100%; max-width: 100%; }
+
+@media (max-width: 700px) {
+  body { min-width: 0; }
+  .app-header,
+  .app-shell {
+    width: 100%;
+    padding-left: .75rem;
+    padding-right: .75rem;
+  }
+  .app-shell { gap: .8rem; padding-top: .7rem; padding-bottom: 1.5rem; }
+  .panel { padding: .9rem; border-radius: 16px; }
+
+  /* 入力欄はモバイルでも基本2列とし、縦方向の長さを抑える。 */
+  .settings-grid,
+  .goal-grid,
+  .goal-summary,
+  .metrics-grid,
+  .data-actions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+  }
+  .personal-id-field { grid-column: 1 / -1; }
+  .settings-actions { align-self: end; }
+  .settings-actions .button { width: 100%; }
+
+  .new-personal-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+  }
+  .new-personal-row .button,
+  .new-personal-row .button:first-child {
+    width: 100%;
+    min-width: 0;
+    padding-left: .55rem;
+    padding-right: .55rem;
+  }
+
+  .entry-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .weight-form .form-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+  }
+  .weight-form .form-actions .button { width: 100%; padding-left: .5rem; padding-right: .5rem; }
+
+  .goal-actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+  }
+  .goal-actions .button { width: 100%; }
+
+  .metric-card.wide,
+  .import-card { grid-column: 1 / -1; }
+  .action-card .action-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem;
+  }
+  .action-card .action-row .button { width: 100%; }
+
+  .panel-heading { gap: .65rem; margin-bottom: .8rem; }
+  .panel-heading > * { min-width: 0; }
+  .compact-field { min-width: 0; }
+  .chart-heading { flex-direction: row; align-items: end; }
+  .chart-heading .compact-field { width: min(46%, 180px); flex: 0 0 auto; }
+
+  .calendar-day { min-width: 0; }
+  .calendar-day .day-weight { font-size: .58rem; }
+  .chart-wrap, #weightChart { height: 270px; min-height: 270px; }
+}
+
+@media (max-width: 390px) {
+  .app-header, .app-shell { padding-left: .55rem; padding-right: .55rem; }
+  .panel { padding: .75rem; }
+  .settings-grid, .goal-grid, .goal-summary,
+  .metrics-grid, .data-actions-grid { gap: .5rem; }
+  .field > span, .compact-field > span { font-size: .75rem; }
+  input, select, textarea { padding: .68rem .65rem; }
+  .button { padding: .67rem .55rem; font-size: .86rem; }
+  .calendar-grid, .weekday-row { gap: .2rem; }
+  .calendar-day { min-height: 49px; padding: .25rem; border-radius: 10px; }
+  .calendar-day .day-weight { font-size: .52rem; }
+}
